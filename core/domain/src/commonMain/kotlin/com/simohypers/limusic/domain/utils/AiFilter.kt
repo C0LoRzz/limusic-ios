@@ -195,7 +195,20 @@ class AiList(
     }
 }
 
-private fun LongArray.has(k: Long) = binarySearch(k) >= 0
+private fun LongArray.has(k: Long): Boolean {
+    var lo = 0
+    var hi = size - 1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        val v = this[mid]
+        when {
+            v < k -> lo = mid + 1
+            v > k -> hi = mid - 1
+            else -> return true
+        }
+    }
+    return false
+}
 
 internal fun Content.isArtistCard() = videoId.isNullOrEmpty() && playlistId == null && browseId?.startsWith("UC") == true
 
