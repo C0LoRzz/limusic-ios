@@ -1294,6 +1294,33 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Publish GitHub Release
+        if: steps.params.outputs.configuration == 'Release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: ${{ steps.params.outputs.build_id }}
+          USE_SIGNING: ${{ steps.params.outputs.use_signing }}
+          IOS_PATH: ${{ steps.params.outputs.ios_path }}
+        run: |
+          set -euo pipefail
+          IPA="build/${BUILD_ID}.ipa"
+          if [ ! -f "$IPA" ]; then
+            echo "::error::Expected IPA not found at $IPA"
+            exit 1
+          fi
+          VERSION=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' "$IOS_PATH/project.yml" | head -n1 || true)
+          TAG="${BUILD_ID}"
+          TITLE="Limusic iOS ${VERSION:-release} (${BUILD_ID})"
+          SIGN_NOTE="Unsigned IPA — re-sign with Sideloadly, AltStore, SideStore, or MobAI to install."
+          if [ "$USE_SIGNING" = "true" ]; then
+            SIGN_NOTE="Signed IPA."
+          fi
+          gh release create "$TAG" "$IPA" \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes "Automated Release build from commit ${GITHUB_SHA::7} (run #${GITHUB_RUN_NUMBER})."$'\n\n'"${SIGN_NOTE}" \
+            --latest
+
       # Flutter builds through its own tree, so DerivedData can be absent and a
       # save would fail on a path that never existed.
       - name: Check for DerivedData
