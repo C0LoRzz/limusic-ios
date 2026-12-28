@@ -1,0 +1,53 @@
+{
+  "common": {
+    "report": "core/common/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "AudioFilesTest": 5,
+      "ConnectivityTest": 1,
+      "StreamQualityTest": 1,
+      "OfflineRecoveryTest": 9,
+      "OfflineRestorationControllerTest": 5,
+      "OfflineTransferPolicyTest": 7,
+      "LinearAudioFadeTest": 6
+    }
+  },
+  "airplay": {
+    "report": "composeApp/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "AudioRoutePickerTest": 2,
+      "LyricsTranslationTest": 2,
+      "SpreadOverTest": 2,
+      "ArtworkPersistenceTest": 2,
+      "ShellNavigationTest": 3,
+      "CaptionTimelineTest": 3
+    }
+  },
+  "romaji": {
+    "report": "core/service/lyricsService/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "JapaneseRomanizationTest": 5,
+      "JapaneseNativeReadingTest": 3
+    }
+  },
+  "offline": {
+    "report": "core/data/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "IosOfflineStoreTest": 8,
+      "IosRestoreInventoryTest": 3,
+      "IosOfflinePersistenceTest": 2,
+      "SpotifyExportTest": 5
+    }
+  },
+  "lastfm": {
+    "report": "lastfm/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "ScrobbleTest": 14
+    }
+  },
+  "listenbrainz": {
+    "report": "listenbrainz/build/test-results/iosSimulatorArm64Test",
+    "suites": {
+      "ListenbrainzTest": 4
+    }
+  }
+}

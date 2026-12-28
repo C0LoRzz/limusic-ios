@@ -1,0 +1,11 @@
+# For profiles that can sign the app and extension with the same App Group.
+include: [project.yml]
+targets:
+  Limusic:
+    dependencies:
+      - target: LimusicWidget
+        embed: true
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Limusic.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LIMUSIC_WIDGETS"

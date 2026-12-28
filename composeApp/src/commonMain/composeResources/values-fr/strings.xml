@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="listenbrainz_connect">Connecter à ListenBrainz</string>
+    <string name="listenbrainz_connect_hint">Collez ici votre token. Vous pouvez le copier depuis la page des paramètres de ListenBrainz.</string>
+    <string name="listenbrainz_open_settings">Ouvrir les paramètres ListenBrainz</string>
+    <string name="listenbrainz_user_token">Jeton utilisateur</string>
+    <string name="listenbrainz_token_invalid">ListenBrainz ne reconnaît pas ce jeton. Veuillez le recopier intégralement.</string>
+    <string name="listenbrainz_unreachable">Impossible de contacter ListenBrainz. Veuillez vérifier votre connexion et réessayer.</string>
+    <string name="listenbrainz_scrobbling_as">Scrobbling vers ListenBrainz en tant que %1$s</string>
+    <string name="listenbrainz_listens">Écoutes : %1$s</string>
+    <string name="listenbrainz_problem_email">Impossible de scrobbler: vérifiez votre adresse e-mail MetaBrainz pour que ListenBrainz accepte vos écoutes.</string>
+    <string name="listenbrainz_problem_rejected">Impossible de scrobbler: ListenBrainz n’accepte plus ce jeton. Déconnectez-vous, puis connectez-vous avec un nouveau.</string>
+    <string name="log_out_from_listenbrainz">Se déconnecter de ListenBrainz</string>
+    <string name="listenbrainz_gets">ListenBrainz obtient</string>
+    <string name="listenbrainz_status_disconnected">Connectez ListenBrainz pour scrobbler</string>
+    <string name="listenbrainz_now_playing_hint">Indique à ListenBrainz le titre en cours de lecture au début de chaque morceau.</string>
+    <string name="listenbrainz_timing_reset">Utilisez la règle de ListenBrainz</string>
+    <string name="listenbrainz_strict_hint">Envoie également A et B comme A. Laisser désactivé si vous écoutez des performances en duo.</string>
+    <string name="scrobble_shared_hint">Last.fm et ListenBrainz partagent les mêmes paramètres sur cette page.</string>
+    <string name="listenbrainz_timing_hint">Le premier des deux atteint. Selon les règle de ListenBrainz, la moitié du morceau ou 4 minutes d'écoute. Les morceaux de moins de 30 secondes ne comptent jamais.</string>
+    <string name="block_artist">Bloquez l'artiste</string>
+    <string name="blocked_artists">Artistes bloqués</string>
+    <string name="blocked_artists_hint">Les artistes bloqués sont exclus de la radio, de la lecture automatique et des recommandations. Les playlists et les albums que vous ouvrez continuent de lire l'intégralité de leur contenu.</string>
+    <string name="unblock">Débloquer</string>
+    <string name="hide_ai">Masquer la musique générée par l'IA</string>
+    <string name="ai_licence_aislist">Liste de chaînes par AiSList, CC BY-NC 4.0</string>
+    <string name="ai_licence_soundproof">Liste des artistes par SoundProof, ODbL 1.0, incluant Soul Over AI sous licence CC BY 4.0</string>
+</resources>

@@ -1,0 +1,13 @@
+{
+  "project": "limusic-ios",
+  "provider": "github",
+  "ios": {
+    "path": "iosApp",
+    "scheme": "Limusic",
+    "configuration": "Debug",
+    "signing": false
+  },
+  "kmp": {
+    "jdkVersion": "21"
+  }
+}

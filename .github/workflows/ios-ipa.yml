@@ -1,0 +1,95 @@
+name: iOS IPA
+
+# Builds the shared Compose framework, wraps it in the Xcode shell and uploads an unsigned IPA.
+# Sideload it with Sideloadly/AltStore (see README); iOS installs nothing unsigned.
+
+on:
+  workflow_dispatch:
+    inputs:
+      intel_validation:
+        description: Run the Intel native validation fallback
+        type: boolean
+        default: false
+      intel_image:
+        description: Standard Intel runner image
+        type: choice
+        options:
+          - macos-15-intel
+          - macos-26-intel
+        default: macos-15-intel
+      variant:
+        description: Choose base for signing without App Groups or CarPlay
+        type: choice
+        options: [base, widgets, carplay]
+        default: base
+      configuration:
+        description: Xcode configuration to build
+        type: choice
+        options:
+          - Debug
+          - Release
+        default: Debug
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  intel-validation:
+    if: inputs.intel_validation
+    uses: ./.github/workflows/ios-intel-validation.yml
+    with:
+      intel_image: ${{ inputs.intel_image }}
+
+  ipa:
+    if: '!inputs.intel_validation'
+    # Intel macOS, not the 7 GB arm64 runner: the standard macos-15-intel VM has 14 GB and is
+    # still free for public repositories. Kotlin/Native cross-compiles the device slice
+    # (iosArm64) from x86_64; only iosSimulatorArm64 needs Apple Silicon, and this job never
+    # builds it. The extra RAM is what the Release whole-program link needs.
+    runs-on: macos-15-intel
+    # The lean Release link needs ~80 minutes on this runner (the whole-program LTO pass); the
+    # build, package and upload add ~8 more. 90 minutes cut it off seconds after the link finished.
+    timeout-minutes: 150
+    env:
+      CONFIGURATION: ${{ inputs.configuration }}
+      VARIANT: ${{ inputs.variant }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      # Kotlin/Native downloads a ~1 GB compiler + LLVM toolchain into ~/.konan; keep it between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-${{ runner.os }}-
+
+      # AGP configures every module even when only the iOS framework is built and wants an SDK path.
+      - name: Point Gradle at the runner's Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" >> local.properties
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build, inspect and package
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+        run: bash scripts/build-ios.sh "$VARIANT" "$CONFIGURATION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Limusic-${{ inputs.variant }}-${{ inputs.configuration }}-unsigned
+          path: dist/Limusic-${{ inputs.variant }}-${{ inputs.configuration }}-unsigned.ipa
+          if-no-files-found: error
