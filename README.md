@@ -1,4 +1,6 @@
 # Limusic for iPhone and iPad
+THIS IS FULLY VIBECODED, I DO NOT KNOW HOW THIS WORKS
+this was fully made with gpt astra 6.3
 
 This personal port targets iOS and iPadOS 17 or later. It runs independently of the desktop app.
 SwiftUI provides the phone tab bar, regular-width sidebar and Files library. A single Compose
