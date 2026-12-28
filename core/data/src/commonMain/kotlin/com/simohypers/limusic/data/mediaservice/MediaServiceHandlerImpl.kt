@@ -371,11 +371,15 @@ internal class MediaServiceHandlerImpl(
                     // Switched off sends a flat curve rather than skipping the call: the filter
                     // has to actually come out of the audio chain, and the stored bands are left
                     // alone so switching back on returns to the user's own shape.
-                    player.setEqualizer(
-                        bandsDb =
-                            if (enabled) bands.split(",").mapNotNull { it.trim().toFloatOrNull() } else emptyList(),
-                        preampDb = if (enabled) preamp else 0f,
-                    )
+                    // Main, matching the system-equalizer collector below: iOS owns AVPlayerItem,
+                    // its standby deck and LiAudioEqualizer on the main thread.
+                    withContext(Dispatchers.Main) {
+                        player.setEqualizer(
+                            bandsDb =
+                                if (enabled) bands.split(",").mapNotNull { it.trim().toFloatOrNull() } else emptyList(),
+                            preampDb = if (enabled) preamp else 0f,
+                        )
+                    }
                 }
         }
         // Switching while music plays must hand over at once, or both equalizers run together: the

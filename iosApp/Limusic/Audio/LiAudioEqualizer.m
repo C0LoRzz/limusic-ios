@@ -83,7 +83,10 @@ static char association;
     return processor?LiEQFrames(processor->_dsp):0;
 }
 + (void)detachItem:(AVPlayerItem *)item {
-    NSAssert(NSThread.isMainThread,@"EQ ownership must run on main");
+    if(!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(),^{ [self detachItem:item]; }); return;
+    }
+    if(!item) return;
     LiAudioEqualizer *old=objc_getAssociatedObject(item,&association);
     [old.watchdog invalidate]; old.watchdog=nil; old.callback=nil;
     item.audioMix=nil; objc_setAssociatedObject(item,&association,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -127,14 +130,14 @@ static char association;
         dispatch_async(dispatch_get_main_queue(),^{
             AVPlayerItem *current=weakItem;
             if(!current || objc_getAssociatedObject(current,&association)!=processor) return;
-            if(tracks.count!=1) { processor.loading=NO; processor.callback(@"Equalizer requires a supported single audio track for this asset."); return; }
+            if(tracks.count!=1) { processor.loading=NO; if(processor.callback) processor.callback(@"Equalizer requires a supported single audio track for this asset."); return; }
             LiTapContext *context=calloc(1,sizeof(*context));
-            if(!context) { processor.loading=NO; processor.callback(@"Equalizer audio memory unavailable."); return; }
+            if(!context) { processor.loading=NO; if(processor.callback) processor.callback(@"Equalizer audio memory unavailable."); return; }
             context->dsp=processor->_dsp; LiEQRetain(context->dsp);
             MTAudioProcessingTapCallbacks callbacks={kMTAudioProcessingTapCallbacksVersion_0,context,TapInit,TapFinalize,TapPrepare,TapUnprepare,TapProcess};
             MTAudioProcessingTapRef tap=NULL;
             OSStatus status=MTAudioProcessingTapCreate(kCFAllocatorDefault,&callbacks,kMTAudioProcessingTapCreationFlag_PostEffects,&tap);
-            if(status || !tap) { LiEQRelease(context->dsp); free(context); processor.loading=NO; processor.callback(@"Equalizer audio tap is unavailable for this asset."); return; }
+            if(status || !tap) { LiEQRelease(context->dsp); free(context); processor.loading=NO; if(processor.callback) processor.callback(@"Equalizer audio tap is unavailable for this asset."); return; }
             AVMutableAudioMixInputParameters *parameters=[AVMutableAudioMixInputParameters audioMixInputParametersWithTrack:tracks[0]];
             parameters.audioTapProcessor=tap; CFRelease(tap);
             AVMutableAudioMix *mix=[AVMutableAudioMix audioMix]; mix.inputParameters=@[parameters]; current.audioMix=mix;
@@ -154,7 +157,7 @@ static char association;
             }];
             [[NSRunLoop mainRunLoop] addTimer:processor.watchdog forMode:NSRunLoopCommonModes];
             processor.loading=NO;
-            processor.callback(nil);
+            if(processor.callback) processor.callback(nil);
         });
     }];
 }
