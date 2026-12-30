@@ -12,6 +12,7 @@ import kotlinx.coroutines.channels.Channel
 interface ShellObserver {
     fun render(keys: List<String>, titles: List<String>, selected: String, visible: Boolean,
                dark: Boolean, accent: Int, compact: Boolean)
+    fun openFiles()
 }
 
 class ImportedAudio(
@@ -39,11 +40,14 @@ class ShellNavigation(internal val observer: ShellObserver) {
     internal sealed interface Action {
         data class Tab(val key: String) : Action
         data class Files(val songs: List<ImportedAudio>, val index: Int) : Action
+        data class Shortcut(val command: String) : Action
     }
 
     internal val actions = Channel<Action>(Channel.BUFFERED)
 
     fun select(key: String) { actions.trySend(Action.Tab(key)) }
+
+    fun shortcut(command: String) { actions.trySend(Action.Shortcut(command)) }
 
     fun play(songs: List<ImportedAudio>, index: Int): Boolean {
         if (index !in songs.indices || songs.any { !isImportedFilename(it.filename) }) return false

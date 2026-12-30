@@ -43,6 +43,7 @@ struct ShellSnapshot: Equatable {
 // SwiftUI owns this state. The Kotlin collector retains only the weak forwarding observer.
 final class ShellState: ObservableObject {
     @Published var snapshot = ShellSnapshot()
+    @Published var showingFiles = false
     lazy var navigation = ShellNavigation(observer: TabObserver(self))
 
     private final class TabObserver: NSObject, ShellObserver {
@@ -59,12 +60,17 @@ final class ShellState: ObservableObject {
                 owner.snapshot = next
             }
         }
+
+        func openFiles() {
+            DispatchQueue.main.async { [weak self] in
+                self?.owner?.showingFiles = true
+            }
+        }
     }
 }
 
 struct LimusicShell: View {
     @StateObject private var shell = ShellState()
-    @State private var showingFiles = false
     @Environment(\.horizontalSizeClass) private var size
     private var state: ShellSnapshot { shell.snapshot }
     private var wide: Bool { size == .regular }
@@ -73,74 +79,75 @@ struct LimusicShell: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if wide && state.visible {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Limusic")
-                        .font(.title.bold()).padding(.horizontal, 14)
-                        .accessibilityAddTraits(.isHeader)
-                    ScrollView {
-                        VStack(spacing: 6) {
-                            ForEach(tabs) { tab in item(tab, sidebar: true) }
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.top, 24)
-                .frame(width: 186)
-                .background(.regularMaterial)
-                Divider()
-            }
-
-            // Keep a single controller mounted across rotations, sheets, and tab changes.
+        ZStack {
+            // Keep a single controller mounted across rotations, Split View resizing, sheets, and tab changes.
+            // On regular-width iPad, Compose renders the desktop sidebar, floating panels, and bottom player bar.
             VStack(spacing: 0) {
                 ComposeRoot(navigation: shell.navigation)
                     .ignoresSafeArea(.container, edges: state.visible && !wide ? [.top] : [.top, .bottom])
                 if !wide && state.visible {
                     Divider()
                     HStack(spacing: 0) {
-                        ForEach(tabs) { tab in item(tab, sidebar: false) }
+                        ForEach(tabs) { tab in item(tab) }
                     }
                     .padding(.horizontal, 4)
                     .background(.regularMaterial)
                 }
             }
+
+            if wide {
+                // Hardware keyboard shortcuts for the iPad desktop shell. Only Cmd-modified keys
+                // are bound so typing inside Search and text fields is never intercepted.
+                Group {
+                    Button("") { shell.navigation.shortcut(command: "search") }
+                        .keyboardShortcut("k", modifiers: .command)
+                    Button("") { shell.navigation.shortcut(command: "lyrics") }
+                        .keyboardShortcut("l", modifiers: .command)
+                    Button("") { shell.navigation.shortcut(command: "queue") }
+                        .keyboardShortcut("u", modifiers: .command)
+                    Button("") { shell.navigation.shortcut(command: "fullscreen") }
+                        .keyboardShortcut(.return, modifiers: .command)
+                    Button("") { shell.navigation.shortcut(command: "next") }
+                        .keyboardShortcut(.rightArrow, modifiers: .command)
+                    Button("") { shell.navigation.shortcut(command: "previous") }
+                        .keyboardShortcut(.leftArrow, modifiers: .command)
+                }
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+            }
         }
         .background(state.dark ? Color.black : Color.white)
         .tint(state.tint)
         .preferredColorScheme(state.dark ? .dark : .light)
-        .sheet(isPresented: $showingFiles) {
+        .sheet(isPresented: $shell.showingFiles) {
             DeviceLibrary(navigation: shell.navigation)
                 .tint(state.tint)
                 .presentationDragIndicator(.visible)
         }
     }
 
-    private func item(_ tab: ShellTab, sidebar: Bool) -> some View {
+    private func item(_ tab: ShellTab) -> some View {
         let active = tab.id == state.selected
         return Button {
-            if tab.id == "files" { showingFiles = true }
+            if tab.id == "files" { shell.showingFiles = true }
             else { shell.navigation.select(key: tab.id) }
         } label: {
-            let layout = sidebar ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 4))
-            layout {
+            VStack(spacing: 4) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 20, weight: active ? .semibold : .regular))
                     .symbolVariant(active ? .fill : .none)
                     .frame(width: 25, height: 23)
-                if sidebar || (!state.compact && tabs.count <= 5) {
+                if !state.compact && tabs.count <= 5 {
                     Text(tab.title)
-                        .font(sidebar ? .subheadline : .caption2)
+                        .font(.caption2)
                         .fontWeight(active ? .semibold : .regular)
                         .lineLimit(1).minimumScaleFactor(0.72)
                 }
             }
-            .padding(.horizontal, sidebar ? 12 : 1)
-            .frame(maxWidth: .infinity, minHeight: sidebar || state.compact ? 46 : 56,
-                   alignment: sidebar ? .leading : .center)
+            .padding(.horizontal, 1)
+            .frame(maxWidth: .infinity, minHeight: state.compact ? 46 : 56, alignment: .center)
             .foregroundStyle(active ? state.tint : Color.secondary)
-            .background(active && sidebar ? state.tint.opacity(0.13) : .clear,
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

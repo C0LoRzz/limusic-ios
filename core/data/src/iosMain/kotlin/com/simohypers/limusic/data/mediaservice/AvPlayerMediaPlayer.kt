@@ -1658,7 +1658,7 @@ internal class AvPlayerMediaPlayer(
 
         // A position saved while the item declared twice its length can sit past the real end.
         // Use the verified end when available to avoid restoring an obsolete position.
-        val resumeEnd = decodedEndMs ?: expectedDurationMs.takeIf { !IosDecodedTiming.available } ?: 0L
+        val resumeEnd = decodedEndMs ?: expectedDurationMs.takeIf { it > 0L } ?: 0L
         val startMs = if (resumeEnd > 0L && pendingPositionMs >= resumeEnd) 0L else pendingPositionMs
         if (startMs != pendingPositionMs) {
             Logger.i("AvPlayer", "resume at ${pendingPositionMs}ms is past ${resumeEnd}ms, starting at ${startMs}ms")
@@ -1931,9 +1931,10 @@ internal class AvPlayerMediaPlayer(
         trackEnd: Long,
         decodedEnd: Long?,
     ): Long? {
-        // Provider estimates locate suspect streams. A live app never clips audio based only on
-        // a catalog estimate. Keep the existing audio-track fallback for movie-header inflation.
-        val hint = if (IosDecodedTiming.available) 0L else stream.durationMs
+        // Apply the extractor/catalog duration hint immediately when AVFoundation reports an
+        // inflated/doubled container timeline; a completed background decode refines it later.
+        val catalogSeconds = currentMediaItem?.metadata?.catalogDurationSeconds
+        val hint = progressiveAacEndHintMs(catalogSeconds, stream.durationMs) ?: 0L
         return correctedAudioEndMs(duration, hint, trackEnd, decodedEnd)
     }
 
@@ -1942,10 +1943,9 @@ internal class AvPlayerMediaPlayer(
         if (asset.URL.fileURL) return true
         // Avoid downloading ordinary streams a second time. Only an extracted progressive
         // rendition whose declared duration is substantially shorter merits a second read.
-        if (stream.durationMs <= 0L) return false
-        val catalog = currentMediaItem?.metadata?.catalogDurationSeconds?.takeIf { it > 0 }?.times(1_000L)
-        val suspectFrom = minOf(stream.durationMs, catalog ?: stream.durationMs)
-        return itemDurationMs(item) - suspectFrom > 3_000L
+        val catalogSeconds = currentMediaItem?.metadata?.catalogDurationSeconds
+        val suspectFrom = progressiveAacEndHintMs(catalogSeconds, stream.durationMs) ?: 0L
+        return suspectFrom > 0L && itemDurationMs(item) - suspectFrom > 3_000L
     }
 
     private fun verifyPlaybackTiming(item: AVPlayerItem) {

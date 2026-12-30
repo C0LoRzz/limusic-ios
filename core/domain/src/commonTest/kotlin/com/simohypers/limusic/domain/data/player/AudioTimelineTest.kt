@@ -29,6 +29,11 @@ class AudioTimelineTest {
         assertEquals(2_000L, correctedAudioEndMs(containerMs = 4_000, renditionMs = 0, audioTrackEndMs = 2_000))
     }
 
+    @Test fun fallsBackToRenditionWhenTrackAndItemShareDoubledTimeline() {
+        assertEquals(126_174L, correctedAudioEndMs(containerMs = 253_700, renditionMs = 126_174, audioTrackEndMs = 253_700))
+        assertNull(correctedAudioEndMs(containerMs = 291_420, renditionMs = 288_000, audioTrackEndMs = 291_420))
+    }
+
     @Test fun decodedPresentationCorrectsThePhysicalEqualMetadataCase() {
         assertEquals(126_826L, correctedAudioEndMs(253_700, 0, 253_700, decodedEndMs = 126_826))
         assertEquals(126_826L, correctedAudioEndMs(253_700, 126_174, 253_700, decodedEndMs = 126_826))

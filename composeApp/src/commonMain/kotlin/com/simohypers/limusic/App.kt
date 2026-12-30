@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +30,16 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.toArgb
+import androidx.navigation.toRoute
+import com.simohypers.limusic.domain.repository.LocalPlaylistRepository
 import com.simohypers.limusic.ui.component.rememberTabClicks
+import com.simohypers.limusic.ui.desktop.DesktopPanelTab
+import com.simohypers.limusic.ui.desktop.DesktopPlayerBar
+import com.simohypers.limusic.ui.desktop.DesktopSidePanel
+import com.simohypers.limusic.ui.desktop.DesktopSidebar
+import com.simohypers.limusic.ui.navigation.destination.home.SettingsDestination
+import com.simohypers.limusic.ui.navigation.destination.list.LocalPlaylistDestination
+import com.simohypers.limusic.viewModel.UIEvent
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -112,7 +124,9 @@ fun App(
 ) {
     val windowSize = currentWindowAdaptiveInfo().windowSizeClass
     val navController = rememberNavController()
-    val isDesktopShell = getPlatform() == Platform.Desktop
+    val isTablet = windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val isWideDesktop = windowSize.isWidthAtLeastBreakpoint(840)
+    val isDesktopShell = getPlatform() == Platform.Desktop || (getPlatform() == Platform.iOS && isTablet)
 
     val sleepTimerState by viewModel.sleepTimerState.collectAsStateWithLifecycle()
     val nowPlayingData by viewModel.nowPlayingState.collectAsStateWithLifecycle()
@@ -378,8 +392,10 @@ fun App(
     var isScrolledToTop by rememberSaveable {
         mutableStateOf(false)
     }
-    val isTablet = windowSize.isWidthAtLeastBreakpoint(WIDTH_DP_MEDIUM_LOWER_BOUND)
     val isTabletLandscape = isTablet && currentOrientation() == Orientation.LANDSCAPE
+    var sidebarExpanded by rememberSaveable { mutableStateOf(isWideDesktop) }
+    var desktopPanelTab by remember { mutableStateOf<DesktopPanelTab?>(null) }
+    LaunchedEffect(isWideDesktop) { sidebarExpanded = isWideDesktop }
 
     AppTheme(
         themeMode = themeMode,
@@ -390,18 +406,44 @@ fun App(
         // Read inside AppTheme so MaterialTheme reflects the resolved scheme (light background is #FFFFFF).
         val isLightScheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
+        val (selectedTab, onTabClick) = rememberTabClicks(navController, activeBottomTabs) { viewModel.reloadDestination(it) }
+        val inSettings = navBackStackEntry?.destination?.hasRoute(SettingsDestination::class) == true
+        val activePlaylistId =
+            remember(navBackStackEntry) {
+                if (navBackStackEntry?.destination?.hasRoute(LocalPlaylistDestination::class) == true) {
+                    runCatching { navBackStackEntry?.toRoute<LocalPlaylistDestination>()?.id }.getOrNull()
+                } else {
+                    null
+                }
+            }
+        val toggleDesktopPanel: (DesktopPanelTab) -> Unit = { tab ->
+            desktopPanelTab = if (desktopPanelTab == tab) null else tab
+        }
+
         if (nativeTabs != null) {
-            val (selected, click) = rememberTabClicks(navController, activeBottomTabs) { viewModel.reloadDestination(it) }
             val keys = activeBottomTabs.map { it.key }
             val titles = activeBottomTabs.map { stringResource(it.title) }
-            val visible = isNavBarVisible && !isInFullscreen && (!isShowNowPlaylistScreen || isTabletLandscape)
+            // On iPad (isTablet), Compose draws the desktop sidebar and bottom bar; keep SwiftUI's
+            // native tab bar strictly for iPhone and narrow Split View / Slide Over (<600dp).
+            val visible = !isTablet && isNavBarVisible && !isInFullscreen && !isShowNowPlaylistScreen
             val tint = MaterialTheme.colorScheme.primary.toArgb()
             val onTab by rememberUpdatedState<(String) -> Unit> { key ->
                 val index = keys.indexOf(key)
-                if (index >= 0) click(index)
+                if (index >= 0) onTabClick(index)
             }
-            LaunchedEffect(keys, titles, selected, visible, isLightScheme, tint, compactNavBar) {
-                nativeTabs.observer.render(keys, titles, keys.getOrNull(selected).orEmpty(), visible,
+            val onShortcut by rememberUpdatedState<(String) -> Unit> { cmd ->
+                when (cmd) {
+                    "search" -> navController.navigateToTab(SearchDestination)
+                    "play_pause" -> viewModel.onUIEvent(UIEvent.PlayPause)
+                    "next" -> viewModel.onUIEvent(UIEvent.Next)
+                    "previous" -> viewModel.onUIEvent(UIEvent.Previous)
+                    "lyrics" -> toggleDesktopPanel(DesktopPanelTab.Lyrics)
+                    "queue" -> toggleDesktopPanel(DesktopPanelTab.Queue)
+                    "fullscreen" -> isShowNowPlaylistScreen = !isShowNowPlaylistScreen
+                }
+            }
+            LaunchedEffect(keys, titles, selectedTab, visible, isLightScheme, tint, compactNavBar) {
+                nativeTabs.observer.render(keys, titles, keys.getOrNull(selectedTab).orEmpty(), visible,
                     !isLightScheme, tint, compactNavBar)
             }
             LaunchedEffect(nativeTabs) {
@@ -410,6 +452,7 @@ fun App(
                         is ShellNavigation.Action.Tab -> onTab(action.key)
                         is ShellNavigation.Action.Files ->
                             viewModel.playImported(action.songs.map { it.asTrack() }, action.index)
+                        is ShellNavigation.Action.Shortcut -> onShortcut(action.command)
                     }
                 }
             }
@@ -453,6 +496,101 @@ fun App(
             },
             content = { innerPadding ->
                 Box(Modifier.fillMaxSize()) {
+                    if (isDesktopShell && !isInFullscreen) {
+                        val localPlaylistRepository: LocalPlaylistRepository = koinInject()
+                        val sidebarPlaylists by localPlaylistRepository.getAllLocalPlaylists()
+                            .collectAsStateWithLifecycle(initialValue = emptyList())
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                Row(Modifier.fillMaxSize()) {
+                                    DesktopSidebar(
+                                        tabs = activeBottomTabs,
+                                        selectedIndex = selectedTab,
+                                        expanded = sidebarExpanded,
+                                        inSettings = inSettings,
+                                        activePlaylistId = activePlaylistId,
+                                        playlists = sidebarPlaylists,
+                                        containerColor = desktopWindow,
+                                        onToggleExpanded = { sidebarExpanded = !sidebarExpanded },
+                                        onTabClick = onTabClick,
+                                        onOpenFiles = if (nativeTabs != null) { { nativeTabs.observer.openFiles() } } else null,
+                                        onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
+                                        onOpenPlaylist = { playlist ->
+                                            navController.navigate(LocalPlaylistDestination(id = playlist.id)) { launchSingleTop = true }
+                                        },
+                                    )
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .padding(top = 8.dp, bottom = 8.dp, end = if (isWideDesktop && desktopPanelTab != null) 0.dp else 8.dp)
+                                            .clip(rounded(12.dp))
+                                            .background(desktopPanel)
+                                            .hazeSource(hazeState),
+                                    ) {
+                                        AppNavigationGraph(
+                                            innerPadding = PaddingValues(0.dp),
+                                            navController = navController,
+                                            tabs = activeBottomTabs,
+                                            hideNavBar = { isNavBarVisible = false },
+                                            showNavBar = { isNavBarVisible = true },
+                                            showNowPlayingSheet = { isShowNowPlaylistScreen = true },
+                                            onScrolling = { isScrolledToTop = it },
+                                        )
+                                    }
+                                    if (isWideDesktop) {
+                                        AnimatedVisibility(
+                                            visible = desktopPanelTab != null,
+                                            enter = expandHorizontally() + fadeIn(),
+                                            exit = fadeOut() + shrinkHorizontally(),
+                                        ) {
+                                            desktopPanelTab?.let { tab ->
+                                                DesktopSidePanel(
+                                                    tab = tab,
+                                                    onSelectTab = { desktopPanelTab = it },
+                                                    onClose = { desktopPanelTab = null },
+                                                    sharedViewModel = viewModel,
+                                                    containerColor = desktopPanel,
+                                                    modifier = Modifier.width(340.dp).padding(8.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!isWideDesktop && desktopPanelTab != null) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.4f))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                            ) { desktopPanelTab = null },
+                                    )
+                                    desktopPanelTab?.let { tab ->
+                                        DesktopSidePanel(
+                                            tab = tab,
+                                            onSelectTab = { desktopPanelTab = it },
+                                            onClose = { desktopPanelTab = null },
+                                            sharedViewModel = viewModel,
+                                            containerColor = desktopPanel,
+                                            modifier = Modifier.align(Alignment.CenterEnd).width(320.dp).padding(8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            DesktopPlayerBar(
+                                sharedViewModel = viewModel,
+                                rightPanel = desktopPanelTab,
+                                compactWidth = !isWideDesktop,
+                                containerColor = desktopWindow,
+                                onTogglePanel = toggleDesktopPanel,
+                                onOpenFullscreen = { isShowNowPlaylistScreen = true },
+                                onOpenSettings = { navController.navigate(SettingsDestination) { launchSingleTop = true } },
+                                onOpenListenTogether = { navController.navigate(ListenTogetherDestination) { launchSingleTop = true } },
+                            )
+                        }
+                    } else {
                     Row(
                         Modifier.fillMaxSize(),
                     ) {
@@ -511,7 +649,7 @@ fun App(
                                         .padding(innerPadding)
                                         .align(Alignment.BottomCenter),
                                 visible =
-                                    isShowMiniPlayer && isTablet && !isInFullscreen &&
+                                    isShowMiniPlayer && isTablet && !isDesktopShell && !isInFullscreen &&
                                         !(isTabletLandscape && isShowNowPlaylistScreen),
                                 enter = fadeIn() + slideInHorizontally(),
                                 exit = fadeOut(),
@@ -522,7 +660,7 @@ fun App(
                                 )
                             }
                         }
-                        if (isTablet && isTabletLandscape && !isInFullscreen) {
+                        if (isTablet && !isDesktopShell && isTabletLandscape && !isInFullscreen) {
                             AnimatedVisibility(
                                 isShowNowPlaylistScreen,
                                 enter = expandHorizontally() + fadeIn(),
@@ -575,6 +713,7 @@ fun App(
                             }
                         }
                     }
+                    }
                     BusyPill(
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -589,7 +728,7 @@ fun App(
                     UpdatePrompt()
                 }
 
-                if (isShowNowPlaylistScreen && !isTabletLandscape) {
+                if (isShowNowPlaylistScreen && (isDesktopShell || !isTabletLandscape)) {
                     NowPlayingScreen(
                         navController = navController,
                     ) {

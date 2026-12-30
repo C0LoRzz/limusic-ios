@@ -28,8 +28,14 @@ fun correctedAudioEndMs(
     // encoded silence. When it supports the container, ignore conflicting metadata estimates.
     if (decodedEndMs != null) return decodedEndMs.takeIf { it > 0L && containerMs - it > 250L }
     // A precise, single audio track's presentation range includes edit-list offsets and silence
-    // encoded in its samples. Only remove the gap between the track end and the movie end.
-    if (audioTrackEndMs > 0L) return audioTrackEndMs.takeIf { containerMs - it > 250L }
+    // encoded in its samples. Only return early when the track ends before the movie header; when
+    // both share the same inflated duration, fall through to the rendition/catalog hint if it is
+    // materially shorter (e.g. doubled progressive AAC timelines).
+    if (audioTrackEndMs > 0L) {
+        if (containerMs - audioTrackEndMs > 250L) return audioTrackEndMs
+        val fallbackTolerance = maxOf(AAC_ROUNDING_TOLERANCE_MS, renditionMs / 10L)
+        return renditionMs.takeIf { it > 0L && containerMs - it > fallbackTolerance }
+    }
     // Catalog durations can be rounded to seconds. Apply the upstream tolerance when a
     // progressive AAC rendition is longer by substantially more than rounding or AAC priming.
     return renditionMs.takeIf { it > 0L && containerMs - it > AAC_ROUNDING_TOLERANCE_MS }

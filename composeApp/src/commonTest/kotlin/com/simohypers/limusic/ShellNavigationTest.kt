@@ -11,6 +11,7 @@ class ShellNavigationTest {
     private val navigation = ShellNavigation(object : ShellObserver {
         override fun render(keys: List<String>, titles: List<String>, selected: String, visible: Boolean,
                             dark: Boolean, accent: Int, compact: Boolean) = error("No view attached")
+        override fun openFiles() = error("No view attached")
     })
     private val filename = "CF086740-00AE-471B-AB01-72EC3435528B.m4a"
     private fun song(name: String) = ImportedAudio(name, "Track", "Artist", "Album", 185, "")
@@ -46,5 +47,12 @@ class ShellNavigationTest {
         assertEquals("Artist", selected.artists?.single()?.name)
         assertEquals("Album", selected.album?.name)
         assertEquals("", selected.thumbnails?.first()?.url)
+    }
+
+    @Test fun shortcutsDeliverCommands() {
+        navigation.shortcut("search")
+        navigation.shortcut("lyrics")
+        assertEquals(ShellNavigation.Action.Shortcut("search"), navigation.actions.tryReceive().getOrThrow())
+        assertEquals(ShellNavigation.Action.Shortcut("lyrics"), navigation.actions.tryReceive().getOrThrow())
     }
 }
